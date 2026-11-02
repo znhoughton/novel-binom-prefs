@@ -1,47 +1,58 @@
 participant,n_checks,n_correct,is_pilot,keep,reason
-P01,10,10,FALSE,TRUE,NA
-P02,10,8,FALSE,TRUE,NA
-P03,10,9,FALSE,TRUE,NA
+P01,10,7,FALSE,FALSE,passed 7/10 attention checks (threshold 8)
+P02,10,7,FALSE,FALSE,passed 7/10 attention checks (threshold 8)
+P03,10,5,FALSE,FALSE,passed 5/10 attention checks (threshold 8)
 P04,10,9,FALSE,TRUE,NA
-P05,10,10,FALSE,TRUE,NA
-P06,10,6,FALSE,FALSE,passed 6/10 attention checks (threshold 8)
-P07,10,5,FALSE,FALSE,passed 5/10 attention checks (threshold 8)
-P08,10,6,FALSE,FALSE,passed 6/10 attention checks (threshold 8)
-P09,8,5,FALSE,FALSE,passed 5/8 attention checks (threshold 8)
-P10,10,9,FALSE,TRUE,NA
-P11,10,9,FALSE,TRUE,NA
-P12,10,9,FALSE,TRUE,NA
-P13,10,9,FALSE,TRUE,NA
+P05,10,9,FALSE,TRUE,NA
+P06,10,9,FALSE,TRUE,NA
+P07,10,8,FALSE,TRUE,NA
+P08,10,9,FALSE,TRUE,NA
+P09,10,9,FALSE,TRUE,NA
+P10,8,5,FALSE,FALSE,passed 5/8 attention checks (threshold 8)
+P11,10,10,FALSE,TRUE,NA
+P12,10,10,FALSE,TRUE,NA
+P13,9,9,FALSE,TRUE,NA
 P14,10,8,FALSE,TRUE,NA
-P15,10,8,FALSE,TRUE,NA
-P16,10,9,TRUE,FALSE,pilot: ran before side counterbalancing was added
-P17,10,9,FALSE,TRUE,NA
+P15,10,9,FALSE,TRUE,NA
+P16,10,10,FALSE,TRUE,NA
+P17,10,8,FALSE,TRUE,NA
 P18,10,9,FALSE,TRUE,NA
-P19,10,10,FALSE,TRUE,NA
-P20,9,9,FALSE,TRUE,NA
-P21,10,9,FALSE,TRUE,NA
-P22,10,7,FALSE,FALSE,passed 7/10 attention checks (threshold 8)
-P23,10,7,FALSE,FALSE,passed 7/10 attention checks (threshold 8)
-P24,10,8,FALSE,TRUE,NA
+P19,10,9,FALSE,TRUE,NA
+P20,10,10,FALSE,TRUE,NA
+P21,10,7,FALSE,FALSE,passed 7/10 attention checks (threshold 8)
+P22,10,10,FALSE,TRUE,NA
+P23,10,5,FALSE,FALSE,passed 5/10 attention checks (threshold 8)
+P24,10,9,FALSE,TRUE,NA
 P25,10,9,FALSE,TRUE,NA
-P26,10,7,FALSE,FALSE,passed 7/10 attention checks (threshold 8)
-P27,10,8,FALSE,TRUE,NA
-P28,10,9,FALSE,TRUE,NA
-P29,10,10,FALSE,TRUE,NA
-P30,10,8,FALSE,TRUE,NA
-P31,10,10,FALSE,TRUE,NA
-P32,10,7,FALSE,FALSE,passed 7/10 attention checks (threshold 8)
-P33,10,9,FALSE,TRUE,NA
-P34,10,8,FALSE,TRUE,NA
-P35,10,9,FALSE,TRUE,NA
-P36,10,7,TRUE,FALSE,pilot: ran before side counterbalancing was added
+P26,10,10,FALSE,TRUE,NA
+P27,10,9,FALSE,TRUE,NA
+P28,9,7,FALSE,FALSE,passed 7/9 attention checks (threshold 8)
+P29,10,8,FALSE,TRUE,NA
+P30,10,10,FALSE,TRUE,NA
+P31,10,8,FALSE,TRUE,NA
+P32,10,10,FALSE,TRUE,NA
+P33,10,7,FALSE,FALSE,passed 7/10 attention checks (threshold 8)
+P34,10,6,FALSE,FALSE,passed 6/10 attention checks (threshold 8)
+P35,10,10,FALSE,TRUE,NA
+P36,10,9,FALSE,TRUE,NA
 P37,10,10,FALSE,TRUE,NA
 P38,10,9,FALSE,TRUE,NA
-P39,10,9,FALSE,TRUE,NA
-P40,10,6,FALSE,FALSE,passed 6/10 attention checks (threshold 8)
+P39,10,8,FALSE,TRUE,NA
+P40,10,9,FALSE,TRUE,NA
 P41,10,9,FALSE,TRUE,NA
-P42,10,10,FALSE,TRUE,NA
+P42,10,6,FALSE,FALSE,passed 6/10 attention checks (threshold 8)
 P43,10,9,FALSE,TRUE,NA
-P44,10,5,FALSE,FALSE,passed 5/10 attention checks (threshold 8)
-P45,10,10,FALSE,TRUE,NA
-P46,10,8,FALSE,TRUE,NA
+P44,10,6,FALSE,FALSE,passed 6/10 attention checks (threshold 8)
+P45,10,9,FALSE,TRUE,NA
+P46,10,9,TRUE,FALSE,pilot: ran before side counterbalancing was added
+P47,10,8,FALSE,TRUE,NA
+P48,10,8,FALSE,TRUE,NA
+P49,10,8,FALSE,TRUE,NA
+P50,10,10,FALSE,TRUE,NA
+P51,10,6,FALSE,FALSE,passed 6/10 attention checks (threshold 8)
+P52,10,10,FALSE,TRUE,NA
+P53,10,8,FALSE,TRUE,NA
+P54,10,7,TRUE,FALSE,pilot: ran before side counterbalancing was added
+P55,10,9,FALSE,TRUE,NA
+P56,10,10,FALSE,TRUE,NA
+P57,10,9,FALSE,TRUE,NA
