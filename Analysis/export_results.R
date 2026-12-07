@@ -114,12 +114,23 @@ constraint_sd <- items %>%
   pivot_longer(everything(), names_to = "term", values_to = "sd_item")
 write_csv(constraint_sd, file.path(OUT_DIR, "constraint_sd.csv"))
 
-summarise_fits <- function(prefix, exclude_bg) {
+summarise_fits <- function(prefix) {
   fits <- list.files(MODELS_DIR, pattern = paste0("^", prefix, ".*[.]rds$"),
                      full.names = TRUE)
-  ## "^llm_abspref_" also matches "llm_abspref_bg_", and likewise for the
-  ## constraint arms, so the no-control arm has to exclude its own bg sibling.
-  if (exclude_bg) fits <- fits[!grepl(paste0("^", prefix, "bg_"), basename(fits))]
+  ## "^llm_abspref_" also matches "llm_abspref_bg_", and "^llm_constraints_"
+  ## matches both "llm_constraints_bg_" and "llm_constraints_bgtok_", so the
+  ## prefix alone does not identify an arm.
+  ##
+  ## Keep the fits whose remainder is a model stem this study knows about,
+  ## rather than blacklisting each sibling arm by name. Blacklisting is what
+  ## broke when the bgtok arm arrived: the exclusion tested for "bg_" with the
+  ## underscore, so "bgtok_" passed through and the plain arm picked up 20 fits
+  ## no model could claim. Matching stems means a new arm is ignored by
+  ## construction instead of silently joining whichever arm it happens to
+  ## prefix-match.
+  stem_of <- function(f) sub(paste0("^", prefix), "",
+                             tools::file_path_sans_ext(basename(f)))
+  fits <- fits[stem_of(fits) %in% meta$stem]
   if (!length(fits)) return(NULL)
   message("reading ", length(fits), " ", prefix, "fit(s)")
 
@@ -151,7 +162,12 @@ summarise_fits <- function(prefix, exclude_bg) {
 ## ---- Experiment 2: human models --------------------------------------------
 ## Fit by human_prefs_analysis.Rmd. Same shape as the LLM summaries so the
 ## paper can put the two side by side without reshaping either.
-human_fits <- c(abspref = "m_abspref", constraints = "m_constraints")
+## The two bstress_* arms are the suppression check behind the stress footnote:
+## BStress alone, then BStress with Len added, which is the predictor that
+## reverses its sign. They are extra arms rather than a separate file because
+## they have the same shape; every consumer filters on `arm`.
+human_fits <- c(abspref     = "m_abspref",     constraints = "m_constraints",
+                bstress_only = "m_bstress_only", bstress_len = "m_bstress_len")
 human_rows <- imap_dfr(human_fits, function(stem, arm) {
   f <- file.path(MODELS_DIR, paste0(stem, ".rds"))
   if (!file.exists(f)) return(NULL)
@@ -161,7 +177,14 @@ human_rows <- imap_dfr(human_fits, function(stem, arm) {
   rm(m); gc(verbose = FALSE)
   tibble(term = rownames(s$fixed)) %>%
     mutate(arm  = arm,
-           est  = s$fixed[term, "Estimate"],
+           ## Posterior median, matching the LLM arms above and the table
+           ## captions. summary()'s Estimate is the posterior MEAN, which
+           ## would leave the human rows reporting a different central
+           ## tendency from the per-model rows they sit beside.
+           est  = map_dbl(term, function(v) {
+             col <- paste0("b_", v)
+             if (col %in% names(d)) median(d[[col]]) else NA_real_
+           }),
            err  = s$fixed[term, "Est.Error"],
            lo   = s$fixed[term, "l-95% CI"],
            hi   = s$fixed[term, "u-95% CI"],
@@ -240,11 +263,11 @@ if (dir.exists(ck_dir) && length(list.files(ck_dir, pattern = "[.]csv$"))) {
 }
 
 
-for (arm in list(list(p = "llm_abspref_",        bg = TRUE,  f = "abspref.csv"),
-                 list(p = "llm_abspref_bg_",     bg = FALSE, f = "abspref_bg.csv"),
-                 list(p = "llm_constraints_",    bg = TRUE,  f = "constraints.csv"),
-                 list(p = "llm_constraints_bg_", bg = FALSE, f = "constraints_bg.csv"))) {
-  res <- summarise_fits(arm$p, arm$bg)
+for (arm in list(list(p = "llm_abspref_",        f = "abspref.csv"),
+                 list(p = "llm_abspref_bg_",     f = "abspref_bg.csv"),
+                 list(p = "llm_constraints_",    f = "constraints.csv"),
+                 list(p = "llm_constraints_bg_", f = "constraints_bg.csv"))) {
+  res <- summarise_fits(arm$p)
   if (is.null(res)) {
     message("no fits yet for ", arm$p, " - skipping ", arm$f)
     next
@@ -263,6 +286,16 @@ for (arm in list(list(p = "llm_abspref_",        bg = TRUE,  f = "abspref.csv"),
 ## VIFs over the item set, reported in the appendix. Computed from the
 ## correlation matrix of the nine modelled constraints: VIF_j is the jth
 ## diagonal element of its inverse.
+cor_tab <- local({
+  X <- items %>% select(all_of(CONSTRAINTS_MODELLED)) %>% as.matrix()
+  as_tibble(cor(X), rownames = "term")
+})
+## Same correlation matrix the VIFs come from, kept so the paper can quote an
+## individual pair (the stress footnote quotes BStress with Len) without
+## recomputing it from the item set.
+write_csv(cor_tab, file.path(OUT_DIR, "constraint_cor.csv"))
+message("wrote constraint_cor.csv: ", nrow(cor_tab), " constraints")
+
 vif_tab <- local({
   X <- items %>% select(all_of(CONSTRAINTS_MODELLED)) %>% as.matrix()
   R <- cor(X)
@@ -270,3 +303,30 @@ vif_tab <- local({
 })
 write_csv(vif_tab, file.path(OUT_DIR, "constraint_vif.csv"))
 message("wrote constraint_vif.csv: max VIF ", sprintf("%.2f", max(vif_tab$vif)))
+
+
+## ---- marginal vs joint constraint signs ------------------------------------
+## The Limitations paragraph says that some constraints are positively
+## associated with model preference on their own yet carry negative
+## coefficients in the joint model. That is a claim about the difference
+## between a marginal and a partial association, so it needs both: the
+## correlation of each constraint with each model's item-level preference, and
+## the joint coefficient already exported in constraints.csv.
+marg_tab <- local({
+  pref <- load_llm_data(DATA_DIR)$items %>%
+    select(model, item_id, preference) %>%
+    inner_join(items %>% select(item_id, all_of(CONSTRAINTS_MODELLED)),
+               by = "item_id")
+  joint <- read_csv(file.path(OUT_DIR, "constraints.csv"), show_col_types = FALSE,
+                    progress = FALSE) %>%
+    group_by(term) %>% summarise(med_joint = median(est), .groups = "drop")
+  map_dfr(CONSTRAINTS_MODELLED, function(v) {
+    pref %>% group_by(model) %>%
+      summarise(r = cor(.data[[v]], preference), .groups = "drop") %>%
+      summarise(term = v, n_pos_r = sum(r > 0), med_r = median(r))
+  }) %>% left_join(joint, by = "term")
+})
+write_csv(marg_tab, file.path(OUT_DIR, "constraint_marginal.csv"))
+message("wrote constraint_marginal.csv: ",
+        sum(marg_tab$med_r > 0 & marg_tab$med_joint < 0),
+        " constraint(s) marginally positive but jointly negative")

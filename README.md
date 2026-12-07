@@ -10,14 +10,17 @@ fit with the same specification, so the constraint weights are comparable.
 ## Layout
 
 ```
-Analysis/     R: loaders, constraint definitions, model fitting, the notebooks
+Analysis/      R: loaders, constraint definitions, model fitting, the notebooks
 Data/          conditions file, novelty screens, bigram controls, LLM scores,
                and the de-identified human trials
 Results/       tidy posterior summaries the paper renders from
 Scripts/       Python: LLM scoring, novelty screens, bigram counts, experiment build
-Writeup/       Quarto paper (ACL format)
-Experiment/    the PsychoPy experiment (NOT in this repo, see below)
-Data/human-responses/   the raw Pavlovia exports (NOT in this repo, see below)
+
+Not in this repo (all present locally, all gitignored):
+Writeup/                the Quarto manuscript
+Experiment/             the PsychoPy experiment, its own Pavlovia repo
+Data/human-responses/   the raw Pavlovia exports
+Analysis/models/        the cached brms fits, regenerable from the notebooks
 ```
 
 ## The item set
@@ -27,23 +30,17 @@ unattested: four surface forms (`w1 and w2`, `W1 and w2`, `w2 and w1`,
 `W2 and w1`) must all return zero.
 
 This surface screen is what selects the items. `check_novelty_corpora.py
---variants lemma` additionally checks each binomial with its nouns in the other
-number, which is a **stricter** criterion and not one the item set was filtered
-on: of the 444, all 444 are unattested in BabyLM on that criterion too, 421 in
-the Pile, and 383 in Dolma. The per-item results are in
-`Data/novelty_lemma_{dolma,pile,babylm}.csv`.
-
-The lemma check is restricted to the lowercase and capitalised-first spellings.
-All-caps and title-case queries return identical counts for both orderings,
-which means the index is not discriminating between them, so they cannot
-support a novelty claim either way.
+--variants lemma` can additionally check each binomial with its nouns in the
+other number, a **stricter** criterion that the item set was not filtered on.
+That screen was run and reported nothing that changed the item set, so neither
+it nor its per-item output is kept here; re-run the script if you want it.
 
 Novelty is **corpus-relative**, and the screen is run against every corpus a
 model in the set was trained on:
 
 | Corpus | Models | Novel | Screen |
 | --- | --- | --- | --- |
-| Dolma v1.7 | OLMo ×3 | 458/458 | `check_dolma.py`, reproduced by `check_novelty_corpora.py` |
+| Dolma v1.7 | OLMo ×3 | 458/458 | `check_novelty_corpora.py` |
 | The Pile | Pythia ×7 | 444/458 | `check_novelty_corpora.py` |
 | BabyLM | hand-trained ×3 | 458/458 | local trigram table |
 
@@ -123,7 +120,10 @@ Analysis/prepare_human_data.R   raw exports -> the de-identified CSVs
 Analysis/human_prefs_analysis.Rmd
 Analysis/llm_prefs_analysis.Rmd
 Analysis/fit_llm_predicts_human.R      human choice ~ each model's preference
+Analysis/fit_constraints_tok.R         constraints with token count added
 Analysis/fit_constraint_trajectories.R per-constraint GAMs over training
+Analysis/fit_trajectory_smooths.R      smooths over the per-checkpoint fits
+Analysis/refit_nonconverged_checkpoints.R  reruns checkpoints that did not mix
 Analysis/export_results.R              fitted models -> Results/*.csv
 ```
 
@@ -144,15 +144,27 @@ institution-linked and re-identifiable by anyone with SONA access, so
 `prepare_human_data.R`:
 
 ```
-Data/human-trials.csv        3,100 retained trials; the exact brms input
-Data/human-participants.csv  29 participants, with check counts and exclusions
-Data/human-checks.csv        290 scored attention-check trials
+Data/human-trials.csv        25,063 retained trials; the exact brms input
+Data/human-participants.csv  222 participants, with check counts and exclusions
+Data/human-checks.csv        2,196 scored attention-check trials
 ```
 
 `load_human_data()` reads the raw exports when they are present and falls back
-to these otherwise, returning the same four-element list either way, so a clone
-reproduces 3,100 trials over 444 items from 21 of 29 participants with no raw
-data at all.
+to these otherwise, returning the same list either way, so a clone reproduces
+25,063 trials over 444 items from 170 of 222 participants with no raw data at
+all. 52 are excluded: 50 on the attention-check threshold and 2 who ran a pilot
+version before side counterbalancing existed.
+
+Participant codes are zero-padded to the width of the sample, so they are
+`P001`-style here and sort correctly. The width is derived rather than fixed,
+because a fixed two-digit format produced a mix of `P01` and `P100` once the
+sample passed 99.
+
+`prepare_human_data.R` also writes `Data/human-post-survey{,-wide}.csv` from the
+post-task SONA survey (63 participants, 28 questions). Those are **not**
+committed: they are de-identified the same way, but the answers are free text
+about participants' experience of SONA studies, which is a different disclosure
+question from an ordering judgement. Re-run the script if you need them.
 
 Relabelling `participant` is not by itself enough. The export also carries
 `__participant`, which is Pavlovia's own independent id, and per-session `date`
@@ -164,7 +176,10 @@ across runs and carry no information about who ran when. No crosswalk is
 written anywhere in the repo.
 
 If you add raw exports, re-run `prepare_human_data.R` and commit the three
-regenerated CSVs. The pilot participants' ids live in an untracked
+regenerated CSVs. Note that the pseudonym map is seeded over the **set** of
+participants present, so adding participants reassigns every code: `P007` in
+one release is not `P007` in the next. Codes are stable across re-runs on an
+unchanged set, which is what keeps the committed CSVs from churning. The pilot participants' ids live in an untracked
 `Analysis/.pilot_participants`, one per line; without it `PILOT_PARTICIPANTS` is
 empty and the two pilot sessions are not excluded, which only matters when
 processing raw exports.
@@ -180,22 +195,58 @@ Two details worth knowing before touching the human loader:
   the experiment, so it enters the models only when it was logged and varies.
   Otherwise every one of those rows would be dropped silently.
 
+## Results
+
+`Results/` is what the paper renders from, and the one directory to read if you
+want the numbers without rerunning anything. Every file is produced by
+`export_results.R` unless noted.
+
+| file | contents |
+| --- | --- |
+| `human.csv` | the human models, one row per term. Arms: `abspref`, `constraints`, and `bstress_only` / `bstress_len` (see below) |
+| `abspref.csv`, `abspref_bg.csv` | per-model abstract preference, without and with the bigram control |
+| `constraints.csv`, `constraints_bg.csv` | per-model individual constraints, same pair |
+| `constraints_bgtok.csv` | the same with token count added (`fit_constraints_tok.R`) |
+| `llm_predicts_human.csv` | 20 fits of human choice on each model's preference (`fit_llm_predicts_human.R`) |
+| `exp3_stage1.csv`, `exp3_traj.csv` | abstract preference per checkpoint, and the smooth across them |
+| `exp3_constraints.csv`, `exp3_constraints_smooth.csv` | per-constraint GAMs over training (`fit_constraint_trajectories.R`) |
+| `item_abspref.csv` | the 444-item set with its AbsPref values |
+| `model_meta.csv`, `constraint_sd.csv` | lookups joined into the files above |
+| `constraint_vif.csv`, `constraint_cor.csv` | collinearity among the nine constraints: VIFs and the correlation matrix |
+| `constraint_marginal.csv` | each constraint's marginal correlation with model preference beside its joint coefficient |
+
+Estimates are posterior **medians** throughout, with `lo`/`hi` the 2.5th and
+97.5th percentiles and `pgt0` the percentage of posterior samples above zero.
+`summary()`'s `Estimate` is the posterior mean, so it is deliberately not what
+is exported; mixing the two would have the human rows reporting a different
+central tendency from the per-model rows beside them.
+
+The two `bstress_*` arms in `human.csv` are a suppression check, not separate
+results: stress is positive on its own and negative once length enters, so both
+fits are exported to let the paper state which predictor reverses it. They use
+the same data, controls, random structure and sampler settings as the full
+constraint model, so the coefficient is comparable across all three.
+
 ## Scripts
 
 | script | what it does |
 | --- | --- |
 | `score_llm_prefs.py` | LLM ordering preferences, one CSV per model |
+| `score_llm_prefs_checkpoints.py` | the same, at training checkpoints |
 | `build_experiment_conditions.py` | builds the conditions file from the item set |
-| `simulate_human_data.py` | fake Pavlovia output with a known AbsPref effect |
-| `test_experiment.py`, `test_shipped_js.py` | checks on the built experiment |
 | `annotate_constraints.py`, `make_power_list.py` | item coding helpers |
-| `check_dolma*.py` | the original novelty screen against Dolma |
-| `check_novelty_corpora.py` | the same screen against any infini-gram index |
+| `check_novelty_corpora.py` | the novelty screen against any infini-gram index |
 | `compute_bigram_logodds.py` | component-bigram counts and log-odds, per corpus |
+| `compute_token_counts.py` | per-model token counts for the length control |
 
-`simulate_human_data.py` exists so the analysis can be exercised before real
-participants: responses are drawn from a known `--beta`, so the notebook should
-recover roughly that value.
+This is the pipeline behind the published results. Experiment tooling and test
+harnesses (`preview_experiment.py`, `screenshot_survey.py`,
+`build_survey_questions.py`, `test_*.py`) and the `simulate_human_data.py`
+helper used to exercise the analysis before real participants arrived are kept
+locally and gitignored: they produce nothing in `Results/`. The original
+Dolma-only novelty screen (`check_dolma*.py`) was superseded by
+`check_novelty_corpora.py`, which reproduces it against any index, and has been
+removed.
 
 ## Corpus bigram control
 
@@ -254,6 +305,13 @@ The experiment on Pavlovia (`gitlab.pavlovia.org/znhoughton/novel-binom-judgemen
   0.18 gap sits between the options. At the old fixed +/-0.3 the longest items
   (28 characters) overlapped at the midline.
 - **Item ids** renamed, see above.
+- **A post-task SONA survey**, 27 questions on the participant's experience of
+  SONA studies generally, from a draft by Grusha Prasad and Emily Morgan. It
+  runs after the trial loop and before the debrief, one question per screen,
+  nothing required, with a "Prefer not to answer" button on every screen. Every
+  column it writes is prefixed `post_survey_Q_`, so it separates from the trial
+  data with a single filter. See `Experiment/readme.md` for the design, the
+  gating, and the three places it departs from the advisors' draft.
 
 Pilot participants who ran before counterbalancing are excluded
 (`PILOT_PARTICIPANTS`, read from the untracked `Analysis/.pilot_participants`);
@@ -273,9 +331,12 @@ Four specifications per side, each fit with and without the bigram control:
 plus 20 separate logistic fits of human choice on each model's preference
 (`fit_llm_predicts_human.R`). Separate rather than pooled: a pooled fit would
 repeat each human response once per model, pseudoreplicating it 20-fold. These
-are fit at the trial level, not on item proportions: with a median of seven
-judgements per binomial the reliability of an item proportion is about 0.4,
-which caps any item-level correlation near 0.65 however well a model predicts.
+are fit at the trial level, not on item proportions. With a median of 57
+judgements per binomial (range 41 to 73) an item proportion would now be
+reliable enough on its own, so the reason is structural rather than
+measurement error: a proportion collapses every judgement of an item into one
+number, which discards the by-participant variation the model estimates and
+weights an item with 41 judgements the same as one with 73.
 
 Random effects follow the rule that a predictor takes a slope only for a
 grouping factor within which it varies. Constraints are item properties, so they
@@ -287,9 +348,11 @@ before data collection completes.
 
 ## Writeup
 
-`Writeup/writeup.qmd`, ACL format via the `_extensions/acl` extension. Render
-with `quarto render --to acl-pdf`; plain `--to pdf` silently bypasses the
-extension.
+The manuscript is **not in this repo**. `Writeup/` is gitignored: what is
+published here is the code and results behind the paper, not the paper's own
+source. It lives locally as `Writeup/writeup.qmd`, ACL format via the
+`_extensions/acl` extension, rendered with `quarto render --to acl-pdf`; plain
+`--to pdf` silently bypasses the extension.
 
 It reads `Results/*.csv` and never opens a model object, so it renders without
 the fits. Two things to know before editing it:

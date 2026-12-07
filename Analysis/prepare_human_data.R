@@ -42,7 +42,13 @@ d <- load_human_data(RAW_DIR)
 ## Sort first so the input to sample() does not depend on file order, then
 ## shuffle, so P01 is not the first participant to run.
 ids  <- sort(unique(as.character(d$participants$participant)))
-code <- setNames(sprintf("P%02d", seq_along(ids)), sample(ids))
+## Code width follows the participant count, so every code is the same length
+## and they sort correctly. Fixed-width "P%02d" silently produced a mix of P01
+## and P100 once the sample passed 99, which then failed the format check below.
+CODE_W   <- max(2, nchar(as.character(length(ids))))
+CODE_FMT <- paste0("P%0", CODE_W, "d")
+CODE_RE  <- sprintf("^P[0-9]{%d}$", CODE_W)
+code <- setNames(sprintf(CODE_FMT, seq_along(ids)), sample(ids))
 
 ## Columns that identify a participant or a session, beyond the SONA id itself.
 ## `__participant` is Pavlovia's own id and is a second, independent identifier;
@@ -57,7 +63,7 @@ IDENTIFYING <- c("__participant", "__session", "__datetime", "__experimentName",
 relabel <- function(df) {
   df %>%
     mutate(participant = factor(code[as.character(participant)],
-                                levels = sprintf("P%02d", seq_along(ids)))) %>%
+                                levels = sprintf(CODE_FMT, seq_along(ids)))) %>%
     select(-any_of(IDENTIFYING))
 }
 
@@ -80,13 +86,61 @@ write_csv(trials, file.path(OUT_DIR, "human-trials.csv"))
 write_csv(checks, file.path(OUT_DIR, "human-checks.csv"))
 write_csv(parts,  file.path(OUT_DIR, "human-participants.csv"))
 
+## --- the post-task SONA survey ----------------------------------------------
+## Written through the same pseudonym map as the files above, so P07 is the same
+## person in all of them. Two shapes, because they serve different readers:
+##
+##   Data/human-post-survey.csv       long, one row per participant per
+##                                    question; what the analysis code reads
+##   Data/human-post-survey-wide.csv  one row per participant, one column per
+##                                    question; what gets sent to a collaborator
+##
+## Participants who failed the attention checks are kept. The survey asks about
+## the participant pool, and an inattentive participant is part of that pool, so
+## excluding them would bias exactly the thing being measured. `keep` is in the
+## long file for anyone who wants the retained subset instead.
+survey_files <- character(0)
+if (nrow(d$survey)) {
+  survey <- d$survey %>% relabel() %>% arrange(participant, q_id)
+
+  ## Question order comes from the conditions file rather than from the data,
+  ## so the wide file reads in the order participants saw the questions even if
+  ## nobody reached the last one.
+  q_order <- read_csv(file.path("../Experiment", "sona_survey_questions.csv"),
+                      show_col_types = FALSE, progress = FALSE) %>%
+    filter(post_survey_Q_type != "info") %>%
+    pull(post_survey_Q_id)
+  q_order <- q_order[q_order %in% survey$q_id]
+
+  wide <- survey %>%
+    filter(q_id %in% q_order) %>%
+    ## A repeated participant/question pair would turn the pivoted cell into a
+    ## list and write something unreadable, so collapse to the last answer. The
+    ## loader warns separately if this ever fires.
+    group_by(participant, q_id) %>%
+    slice_tail(n = 1) %>%
+    ungroup() %>%
+    mutate(q_id = factor(q_id, levels = q_order)) %>%
+    select(participant, q_id, answer) %>%
+    arrange(participant, q_id) %>%
+    pivot_wider(names_from = q_id, values_from = answer)
+
+  write_csv(survey, file.path(OUT_DIR, "human-post-survey.csv"))
+  write_csv(wide,   file.path(OUT_DIR, "human-post-survey-wide.csv"))
+  survey_files <- c("human-post-survey.csv", "human-post-survey-wide.csv")
+} else {
+  message("no post-task survey responses in this export; ",
+          "human-post-survey.csv not written")
+}
+
 ## --- make sure nothing identifying survived ---------------------------------
 ## Checked on the written files rather than on the data frames, so what is
 ## verified is what would actually be committed. The test is per cell and exact:
 ## a substring test flags any six-digit id that happens to fall inside a
 ## coefficient, since an AbsPref_c of -0.1234560 contains "123456", which is
 ## noise rather than disclosure.
-for (nm in c("human-trials.csv", "human-checks.csv", "human-participants.csv")) {
+for (nm in c("human-trials.csv", "human-checks.csv", "human-participants.csv",
+             survey_files)) {
   back <- read_csv(file.path(OUT_DIR, nm), show_col_types = FALSE,
                    progress = FALSE)
 
@@ -104,7 +158,7 @@ for (nm in c("human-trials.csv", "human-checks.csv", "human-participants.csv")) 
   }
 
   if ("participant" %in% names(back) &&
-      !all(grepl("^P[0-9]{2}$", as.character(back$participant)))) {
+      !all(grepl(CODE_RE, as.character(back$participant)))) {
     stop(nm, " has participant values that are not relabelled codes.")
   }
 }

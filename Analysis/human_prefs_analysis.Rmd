@@ -318,26 +318,39 @@ m_constraints <- brm(
 fixef(m_constraints)
 ```
 
-```{r m-constraints-slopes}
-## The CoNLL specification: random slopes over the six constraints it modelled.
-## Kept for comparability with that paper.
-conll_terms <- c("Culture", "Power", "Freq", "Len", "Intense", "Percept")
-
-f_slopes <- as.formula(paste(
-  "alpha_answer ~", paste(c(conll_terms, ctrl_terms), collapse = " + "),
-  "+ (", paste(c(conll_terms, ctrl_terms), collapse = " + "), "| participant)",
-  "+ (1 | Item)"
+```{r m-bstress-suppression}
+## BStress reverses sign between the one-predictor model and the full one, so
+## the two intermediate fits below locate which other predictor does it. The
+## fixed effects are the only thing that changes: data, controls, random
+## structure and sampler settings are identical to m_constraints, so the
+## BStress coefficient is comparable across all three.
+f_bs <- function(rhs) as.formula(paste(
+  "alpha_answer ~", paste(c(rhs, ctrl_terms), collapse = " + "),
+  "+ (", paste(ctrl_terms, collapse = " + "), "| participant) + (1 | Item)"
 ))
 
-m_constraints_slopes <- brm(
-  f_slopes,
+m_bstress_only <- brm(
+  f_bs("BStress"),
   data = trials_c,
   family = bernoulli(link = "logit"),
   iter = ITER, warmup = WARMUP, chains = CHAINS, cores = CORES,
-  file = "models/m_constraints_slopes"
+  file = "models/m_bstress_only"
 )
 
-fixef(m_constraints_slopes)
+m_bstress_len <- brm(
+  f_bs(c("BStress", "Len")),
+  data = trials_c,
+  family = bernoulli(link = "logit"),
+  iter = ITER, warmup = WARMUP, chains = CHAINS, cores = CORES,
+  file = "models/m_bstress_len"
+)
+
+## The largest R-hat in m_bstress_only is 1.10, on the by-participant
+## correlation between the trial_num_z and alpha_side slopes (bulk ESS 28).
+## That is a nuisance correlation, not a term we report: BStress itself has
+## R-hat 1.001 and bulk ESS 3387, and Len in m_bstress_len has R-hat 1.001.
+fixef(m_bstress_only)
+fixef(m_bstress_len)
 ```
 
 ```{r constraint-table}

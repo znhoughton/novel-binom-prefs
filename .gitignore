@@ -27,12 +27,9 @@ Experiment/
 Data/.bigram_count_cache.json
 Data/.novelty_cache_*.json
 
-# Quarto render artefacts
-Writeup/*.pdf
-Writeup/*.tex
-Writeup/*.html
-Writeup/*_files/
-Writeup/.quarto/
+# The manuscript. This repo publishes the code and results behind the paper,
+# not the paper's own source, so the whole directory stays local.
+Writeup/
 
 # Knitted notebook output. The .Rmd files are the source; their HTML is a
 # local render artefact like the Quarto ones above.
@@ -41,7 +38,7 @@ Analysis/*_files/
 
 # Editor/script backups
 *.bak
-*.superseded
+*.superseded*
 
 # Raw Pavlovia/SONA exports. These carry SONA participant ids, which are
 # institution-linked and re-identifiable, so they stay local. Run
@@ -54,3 +51,27 @@ Data/human-responses/
 
 # The pilot participants' SONA ids, needed only to process the raw exports.
 Analysis/.pilot_participants
+
+# Local browser preview built by Scripts/preview_experiment.py
+.preview/
+.preview-shots/
+
+# Code that produces nothing in Results/: experiment tooling, test harnesses,
+# the simulated-data helper used to exercise the pipeline before real data
+# arrived, and a token-count model fit only on the pilot. These stay local; the
+# published repo carries just the pipeline behind the paper.
+Analysis/pilot_tok_lmer.R
+Scripts/simulate_human_data.py
+Scripts/test_experiment.py
+Scripts/test_shipped_js.py
+Scripts/test_survey_js.py
+Scripts/preview_experiment.py
+Scripts/screenshot_survey.py
+Scripts/build_survey_questions.py
+
+# Post-task survey. De-identified like the trial files, but the answers are
+# free text about participants' experience of SONA studies, which is a
+# different disclosure question from ordering judgements. Kept local pending a
+# decision to publish it; Analysis/prepare_human_data.R regenerates it.
+Data/human-post-survey.csv
+Data/human-post-survey-wide.csv

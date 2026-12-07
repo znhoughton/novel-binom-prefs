@@ -7,10 +7,12 @@
 ##     alpha_answer ~ llm_pref_z + (1 | participant) + (1 | Item)
 ##
 ## Trial level rather than item level on purpose. Aggregating to one proportion
-## per item throws away most of the signal here: with a median of seven
-## judgements per binomial the reliability of an item proportion is about 0.4,
-## which caps any item-level correlation near 0.65 however well a model actually
-## predicts. The trial-level model does not pay that cost.
+## per item discards the by-participant variation this model estimates, and
+## weights every item equally regardless of how many judgements it received
+## (41 to 73, median 57). Earlier versions of this comment justified the choice
+## by the unreliability of an item proportion, which was true at a median of
+## seven judgements per item but is not at 57; the structural reason is what
+## still holds.
 ##
 ## The predictor is the model's item-level preference, averaged over prompts and
 ## divided by its own SD. Models differ substantially in spread (SD 1.46 to
@@ -82,7 +84,9 @@ res <- map_dfr(model_names, function(m) {
     model_family = meta$model_family,
     params = meta$params,
     n_trials = nobs(fit),
-    est  = s$fixed["llm_pref_z", "Estimate"],
+    ## Posterior median, matching export_results.R and the table captions.
+    ## summary()'s Estimate is the posterior mean.
+    est  = median(dr$b_llm_pref_z),
     lo   = s$fixed["llm_pref_z", "l-95% CI"],
     hi   = s$fixed["llm_pref_z", "u-95% CI"],
     pgt0 = 100 * mean(dr$b_llm_pref_z > 0),

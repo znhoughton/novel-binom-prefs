@@ -141,6 +141,11 @@ PREPARED <- c(trials = "../Data/human-trials.csv",
               checks = "../Data/human-checks.csv",
               participants = "../Data/human-participants.csv")
 
+## The post-task SONA survey was added to the study after collection began, so
+## this file is absent until the first export that contains it. It is optional
+## for that reason, and is not part of PREPARED, whose absence is an error.
+PREPARED_SURVEY <- "../Data/human-post-survey.csv"
+
 #' Load the de-identified human data that ships with the repository.
 #'
 #' `prepare_human_data.R` writes these from the raw Pavlovia exports, applying
@@ -175,10 +180,17 @@ load_human_prepared <- function(paths = PREPARED) {
   message("reading de-identified human data (", nrow(trials), " trials, ",
           sum(parts$keep), " of ", nrow(parts), " participants retained)")
 
+  survey <- if (file.exists(PREPARED_SURVEY)) {
+    readr::read_csv(PREPARED_SURVEY, show_col_types = FALSE, progress = FALSE)
+  } else {
+    NULL
+  }
+
   list(trials = trials,
        checks = fct(checks),
        participants = fct(parts %>% dplyr::select(-dplyr::any_of("reason"))),
-       excluded = fct(parts %>% dplyr::filter(!keep)))
+       excluded = fct(parts %>% dplyr::filter(!keep)),
+       survey = if (is.null(survey)) NULL else fct(survey))
 }
 
 
@@ -362,8 +374,91 @@ load_human_data <- function(path = "../Data/human-responses",
             " trials (data collected before counterbalancing was added)")
   }
 
+  ## --- the post-task SONA survey --------------------------------------------
+  ## Added to the study after data collection began, so it is absent from the
+  ## earlier exports and its rows are NA for those participants.
+  ##
+  ## Every column the survey writes is prefixed post_survey_Q_, which is what
+  ## makes this a filter rather than a list of column names to maintain. Its
+  ## rows carry no item_id, so the trial pipeline above has already dropped
+  ## them.
+  ##
+  ## Exclusions are deliberately NOT applied: the survey asks about the
+  ## participant pool, and participants who failed the attention checks are
+  ## part of that pool. `keep` is carried through so either set can be taken.
+  survey <- survey_long(raw, per_participant)
+
   list(trials = trials,
        checks = checks,
        participants = per_participant,
-       excluded = excluded)
+       excluded = excluded,
+       survey = survey)
+}
+
+
+#' Pull the post-task survey out of a raw export, one row per answer.
+#'
+#' @param raw   the bound Pavlovia export
+#' @param parts the per-participant summary, for the `keep` flag
+#' @return a long table, or a zero-row table of the same shape if this export
+#'         predates the survey
+survey_long <- function(raw, parts = NULL) {
+  empty <- tibble::tibble(participant = character(),
+                          q_id = character(), q_type = character(),
+                          section = character(), question = character(),
+                          answer = character(), answer_idx = character(),
+                          declined = integer(), asked = integer(),
+                          rt = numeric(), keep = logical())
+
+  if (!"post_survey_Q_id" %in% names(raw)) {
+    message("note: this export predates the post-task survey")
+    return(empty)
+  }
+
+  get <- function(nm, default = NA) {
+    if (nm %in% names(raw)) raw[[nm]] else default
+  }
+
+  out <- tibble::tibble(
+    participant = as.character(raw$participant),
+    q_id        = as.character(raw$post_survey_Q_id),
+    q_type      = as.character(get("post_survey_Q_type")),
+    section     = as.character(get("post_survey_Q_section")),
+    question    = as.character(get("post_survey_Q_text")),
+    answer      = as.character(get("post_survey_Q_answer")),
+    answer_idx  = as.character(get("post_survey_Q_answer_idx")),
+    declined    = suppressWarnings(as.integer(get("post_survey_Q_declined"))),
+    asked       = suppressWarnings(as.integer(get("post_survey_Q_asked"))),
+    rt          = suppressWarnings(as.numeric(get("post_survey_Q_rt")))
+  ) %>%
+    ## Trial and instruction rows have no question id.
+    dplyr::filter(!is.na(q_id), q_id != "")
+
+  if (!nrow(out)) {
+    message("note: no post-task survey responses in this export")
+    return(empty)
+  }
+
+  if (!is.null(parts)) {
+    out <- out %>%
+      dplyr::left_join(parts %>%
+                         dplyr::mutate(participant = as.character(participant)) %>%
+                         dplyr::select(participant, keep),
+                       by = "participant")
+  } else {
+    out$keep <- NA
+  }
+
+  ## One answer per participant per question. A duplicate would mean the loop
+  ## ran twice, which would silently double the denominator of every count.
+  dup <- out %>% dplyr::count(participant, q_id) %>% dplyr::filter(n > 1)
+  if (nrow(dup)) {
+    warning(nrow(dup), " participant/question pair(s) answered more than once, ",
+            "first: ", dup$participant[[1]], " / ", dup$q_id[[1]])
+  }
+
+  message("post-task survey: ", dplyr::n_distinct(out$participant),
+          " participant(s), ", dplyr::n_distinct(out$q_id), " question(s), ",
+          sum(out$asked == 1, na.rm = TRUE), " answered")
+  out
 }
