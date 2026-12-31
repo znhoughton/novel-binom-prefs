@@ -166,7 +166,7 @@ summarise_fits <- function(prefix) {
 ## BStress alone, then BStress with Len added, which is the predictor that
 ## reverses its sign. They are extra arms rather than a separate file because
 ## they have the same shape; every consumer filters on `arm`.
-human_fits <- c(abspref     = "m_abspref",     constraints = "m_constraints",
+human_fits <- c(abspref     = "m_abspref",     constraints = "m_constraints_max",
                 bstress_only = "m_bstress_only", bstress_len = "m_bstress_len")
 human_rows <- imap_dfr(human_fits, function(stem, arm) {
   f <- file.path(MODELS_DIR, paste0(stem, ".rds"))

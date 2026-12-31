@@ -299,20 +299,22 @@ constraint_terms <- c("Form", "Percept", "Culture", "Power", "Intense",
 ```
 
 ```{r m-constraints}
-## Random intercepts only. With nine predictors a full random-slope matrix is a
-## 9x9 correlation to estimate and routinely fails to converge; the slope model
-## below mirrors the CoNLL specification on the subset it used.
+## Maximal by-participant structure: a slope for every constraint plus the
+## controls. Fit with cmdstanr in fit_human_constraints_max.R (about 4 h); this
+## chunk reads the cached fit. Fixed effects converge (max Rhat 1.001); two
+## by-participant correlations involving Culture sit at Rhat 1.010-1.016.
+rhs_max <- paste(c(constraint_terms, ctrl_terms), collapse = " + ")
 f_fixed <- as.formula(paste(
-  "alpha_answer ~", paste(c(constraint_terms, ctrl_terms), collapse = " + "),
-  "+ (", paste(ctrl_terms, collapse = " + "), "| participant) + (1 | Item)"
+  "alpha_answer ~", rhs_max, "+ (", rhs_max, "| participant) + (1 | Item)"
 ))
 
 m_constraints <- brm(
   f_fixed,
   data = trials_c,
   family = bernoulli(link = "logit"),
-  iter = ITER, warmup = WARMUP, chains = CHAINS, cores = CORES,
-  file = "models/m_constraints"
+  iter = ITER, warmup = WARMUP, chains = CHAINS, cores = CORES, seed = SEED,
+  backend = "cmdstanr",
+  file = "models/m_constraints_max"
 )
 
 fixef(m_constraints)

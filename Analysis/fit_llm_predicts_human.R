@@ -4,7 +4,12 @@
 ##
 ## One logistic regression per model, on the human trial-level data:
 ##
-##     alpha_answer ~ llm_pref_z + (1 | participant) + (1 | Item)
+##     alpha_answer ~ llm_pref_z + (llm_pref_z | participant) + (1 | Item)
+##
+## Maximal by participant (Dec 2026). The fits the paper reports were produced by
+## fit_human_maximal.R, with pythia-410m and OLMo-2-0425-1B refit at
+## adapt_delta = 0.99 by refit_h2l_max_divergent.R to clear divergences; this
+## script reads those cached fits (same file names) rather than refitting.
 ##
 ## Trial level rather than item level on purpose. Aggregating to one proportion
 ## per item discards the by-participant variation this model estimates, and
@@ -22,7 +27,7 @@
 ## point where a model favours neither ordering, and that origin is worth
 ## keeping.
 ##
-## Writes Results/llm_predicts_human.csv.
+## Writes Results/llm_predicts_human_max.csv.
 
 suppressPackageStartupMessages({
   library(tidyverse)
@@ -66,10 +71,10 @@ fit_one <- function(m) {
     inner_join(llm_items %>% filter(model == m), by = "item_id")
   if (!nrow(d)) stop("no rows for ", m)
   brm(
-    alpha_answer ~ llm_pref_z + (1 | participant) + (1 | Item),
+    alpha_answer ~ llm_pref_z + (llm_pref_z | participant) + (1 | Item),
     data = d, family = bernoulli(link = "logit"),
     iter = ITER, warmup = WARMUP, chains = CHAINS, cores = CORES, seed = SEED,
-    file = file.path(MODELS_DIR, paste0("h2llm_", make.names(m))),
+    file = file.path(MODELS_DIR, paste0("h2llm_max_", make.names(m))),
     refresh = 0
   )
 }
@@ -98,5 +103,5 @@ res <- map_dfr(model_names, function(m) {
   out
 })
 
-write_csv(res, file.path(OUT_DIR, "llm_predicts_human.csv"))
+write_csv(res, file.path(OUT_DIR, "llm_predicts_human_max.csv"))
 message("wrote llm_predicts_human.csv: ", nrow(res), " model(s)")
